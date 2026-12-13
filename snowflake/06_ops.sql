@@ -1,19 +1,17 @@
--- 0) 許可を渡す（最初の1回だけ）
+-- 0) 権限
 USE ROLE ACCOUNTADMIN;
--- タスクを動かしてよい、という許可を SYSADMIN に
 GRANT EXECUTE TASK ON ACCOUNT TO ROLE SYSADMIN;
--- デプロイ した dbt プロジェクトの持ち主は ACCOUNTADMIN になる。タスク（SYSADMIN の持ち物）から呼べるように、使う許可を渡す
--- （これが無いと、タスクが「does not exist or not authorized」で失敗する）
+-- dbt project のオーナーは ACCOUNTADMIN のため、SYSADMIN 所有の Task から実行できるよう USAGE を付与
 GRANT USAGE ON DBT PROJECT acct.marts.acct_dwh TO ROLE SYSADMIN;
 
 USE ROLE SYSADMIN;
 USE WAREHOUSE wh_dev;
 
--- 1) デプロイした dbt プロジェクトを、SQL から1回動かす（build ＝ モデル・スナップショット・テストを順に全部）
+-- 1) dbt build を SQL から実行
 SHOW DBT PROJECTS IN SCHEMA acct.marts;
 EXECUTE DBT PROJECT acct.marts.acct_dwh ARGS = 'build';
 
--- 2) 毎朝6時（日本時間）にロードし、終わったら続けて dbt build を動かす（タスクグラフ）
+-- 2) タスクグラフ: 06:00 JST ロード → dbt build
 CREATE OR REPLACE TASK acct.raw.daily_load
   WAREHOUSE = wh_dev
   SCHEDULE = 'USING CRON 0 6 * * * Asia/Tokyo'
@@ -27,37 +25,37 @@ CREATE OR REPLACE TASK acct.raw.daily_dbt_build
 AS
   EXECUTE DBT PROJECT acct.marts.acct_dwh ARGS = 'build';
 
-ALTER TASK acct.raw.daily_dbt_build RESUME;   -- 子（あとに動く方）から先に動かせる状態にする
-ALTER TASK acct.raw.daily_load RESUME;        -- 親。作成直後は停止状態
-EXECUTE TASK acct.raw.daily_load;             -- 6時を待たずに、手動で1回動かす
+ALTER TASK acct.raw.daily_dbt_build RESUME;   -- 子タスクから RESUME
+ALTER TASK acct.raw.daily_load RESUME;
+EXECUTE TASK acct.raw.daily_load;             -- 手動実行
 
--- 3) 履歴を見る（2分ほど待ってから）。時刻を日本時間で出すため、最初の1文も実行する
+-- 3) 実行履歴
 ALTER SESSION SET TIMEZONE = 'Asia/Tokyo';
 SELECT name, state, error_message, scheduled_time, completed_time
 FROM TABLE(acct.information_schema.task_history())
 WHERE database_name = 'ACCT'
 ORDER BY scheduled_time DESC LIMIT 10;
 
--- わざと失敗するタスク（余裕があれば）：0 で割るので必ず失敗する
+-- 失敗検知の確認用（ゼロ除算）
 CREATE OR REPLACE TASK acct.raw.fail_test
   WAREHOUSE = wh_dev SCHEDULE = '60 MINUTE'
 AS SELECT 1/0;
-EXECUTE TASK acct.raw.fail_test;         -- 1分ほど待って、3) の SELECT をもう一度実行する
+EXECUTE TASK acct.raw.fail_test;
 
--- 片づけ：練習が終わったら止める・消す
+-- cleanup
 ALTER TASK acct.raw.daily_load SUSPEND;
 ALTER TASK acct.raw.daily_dbt_build SUSPEND;
 DROP TASK IF EXISTS acct.raw.fail_test;
 
--- 失敗をメールで知らせる
+-- 失敗通知（メール）
 USE ROLE ACCOUNTADMIN;
 USE WAREHOUSE wh_dev;
 CREATE NOTIFICATION INTEGRATION IF NOT EXISTS my_email TYPE = EMAIL ENABLED = TRUE;
--- 宛先は、この Snowflake アカウントのユーザーの「確認済み」メールアドレスに限られます
+-- 宛先はアカウント内ユーザーの検証済みアドレスのみ
 CALL SYSTEM$SEND_EMAIL('my_email', 'ユーザメールアドレス',
   '[acct] 日次ロード失敗（テスト）', 'これはテストです。daily_load が失敗したら、このようなメールが届きます。');
 
--- 失敗を検知して通知するアラート（1時間おきに確認）
+-- Alert: 直近1時間の失敗タスクを検知
 CREATE OR REPLACE ALERT acct.raw.load_failed
   WAREHOUSE = wh_dev
   SCHEDULE = '60 MINUTE'
@@ -68,5 +66,5 @@ CREATE OR REPLACE ALERT acct.raw.load_failed
   THEN CALL SYSTEM$SEND_EMAIL('my_email', 'ユーザメールアドレス',
     '[acct] 日次ロード失敗', '直近1時間に失敗したタスクがあります。task_history を確認してください。');
 
-ALTER ALERT acct.raw.load_failed RESUME;    -- 見回りを始める
-ALTER ALERT acct.raw.load_failed SUSPEND;   -- 練習なので、すぐ止める（動かし続けると費用がかかる）
+ALTER ALERT acct.raw.load_failed RESUME;
+ALTER ALERT acct.raw.load_failed SUSPEND;   -- 検証後は停止（コスト抑制）
