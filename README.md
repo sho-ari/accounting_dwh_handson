@@ -10,7 +10,6 @@
 - dbt（dbt Projects on Snowflake）：sources → staging（ビュー）→ marts（表）、スナップショット、増分モデル
 - 品質：貸借一致テスト、not_null、参照整合性テスト
 - 運用とガバナンス：タスクによる日次ロードと dbt build の定期実行、失敗通知、行アクセスポリシー
-- Python：Snowpark と pandas による月次推移の計算（作った場合）
 
 ## 構成図
 （このあと追加）
@@ -22,14 +21,13 @@
 - `snowflake/` Snowflake 側の SQL（権限、データ生成とロード、行アクセスポリシー、タスクと通知）
 
 ## テストの考え方
-- ◯◯（例：仕訳は伝票ごとに借方合計＝貸方合計。1件でも合わなければ失敗にする）
-- ◯◯（例：仕訳の科目コードは、必ず科目マスタに存在する）
+- 仕訳は伝票ごとに借方合計＝貸方合計。1件でも合わなければ失敗にする（`tests/assert_balanced_entries.sql`）
+- 仕訳の科目コードは、必ず科目マスタに存在する（`models/staging/_stg.yml` の relationships）。仕訳IDと科目コードは空を許さない（not_null）
 
 ## 実際に動かして分かったこと
-（自分の目で見たことだけを書く。下は例）
-- ◯◯（例：ウェアハウスは種類を指定しないと ADAPTIVE で作られ、size が空だった。大きさの変更を試すため STANDARD を明示した）
-- ◯◯（例：デプロイした dbt プロジェクトの USAGE を外すと、タスクが「not authorized」で失敗した。タスクは持ち主のロールだけで動く）
-- ◯◯（例：2回目の COPY INTO は 0 件だった。読んだファイルを覚えているので、再実行しても二重にならない）
+- タスクは持ち主のロールの権限だけで動く。手で実行すると通る COPY INTO が、タスクからはステージを読めずに失敗した（`Stage ... does not exist or not authorized`）。error_message から、ステージの持ち主が別のロールだったと切り分け、RAW のオブジェクトの持ち主を SYSADMIN にそろえて解決した。AWS で Lambda の実行ロールの権限不足に当たったのと同じ構造。
+- task_history を新しい順に見ると、Snowflake が自動で動かす管理用タスクが混ざり、自分のタスクが見えなかった。`database_name` で絞って確認し、失敗通知のアラートも同じ条件で絞った。
+- ロードのあとに dbt build を続けて動かすタスクグラフ（DAILY_LOAD → DAILY_DBT_BUILD）を組み、手動実行で両方が成功するのを task_history で確認した。
 
 ## データモデル
 （12/20 に追加）
