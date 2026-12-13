@@ -1,5 +1,3 @@
--- models/marts/fct_trial_balance.sql
-
 {{ config(post_hook="alter table {{ this }} add row access policy acct.raw.office_rap on (office_id)") }}
 
 select
