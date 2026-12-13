@@ -1,0 +1,22 @@
+name: acct_dwh
+version: 1.0.0
+config-version: 2
+profile: acct_dwh
+model-paths:
+  - models
+analysis-paths:
+  - analyses
+test-paths:
+  - tests
+seed-paths:
+  - seeds
+macro-paths:
+  - macros
+snapshot-paths:
+  - snapshots
+models:
+  acct_dwh:
+    staging:
+      +materialized: view     # 下ごしらえは「見るたびに計算」でよい
+    marts:
+      +materialized: table    # 使う人向けは「実体のある表」にする

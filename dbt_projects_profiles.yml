@@ -1,0 +1,14 @@
+# The dbt_projects_profiles.yml works the same way as profiles.yml, but is specifically for dbt Projects on Snowflake.
+# This allows your team to work seamlessly between local setups (~/.dbt/profiles.yml) and dbt Projects.
+# You can rename this file to profiles.yml if you only work in Snowflake.
+
+acct_dwh:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      role: TRANSFORMER
+      warehouse: WH_DEV
+      database: ACCT
+      schema: MARTS
+      threads: 8

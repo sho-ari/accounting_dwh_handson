@@ -1,0 +1,9 @@
+# models/staging/_sources.yml
+version: 2
+sources:
+  - name: raw
+    database: acct
+    schema: raw
+    tables:
+      - name: journal_lines
+      - name: accounts

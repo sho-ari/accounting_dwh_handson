@@ -1,0 +1,13 @@
+# models/staging/_stg.yml
+version: 2
+models:
+  - name: stg_journal_lines
+    columns:
+      - name: journal_id
+        data_tests: [not_null]
+      - name: account_code
+        data_tests:
+          - not_null
+          - relationships:
+              to: source('raw', 'accounts')
+              field: account_code
