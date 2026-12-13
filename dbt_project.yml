@@ -17,6 +17,6 @@ snapshot-paths:
 models:
   acct_dwh:
     staging:
-      +materialized: view     # 下ごしらえは「見るたびに計算」でよい
+      +materialized: view
     marts:
-      +materialized: table    # 使う人向けは「実体のある表」にする
+      +materialized: table
