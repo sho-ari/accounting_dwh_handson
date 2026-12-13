@@ -28,3 +28,29 @@ snowflake/        DDL・権限・ロード・ポリシー・Task/Alert
   手動実行では成功。Task はオーナーロールの権限のみで実行されるため、ACCOUNTADMIN 所有のステージを参照できなかった。raw スキーマのオブジェクトの OWNERSHIP を SYSADMIN に移管して解消。
 - **task_history に自タスクが表示されない**
   Snowflake 管理タスクが上位を占めていた。`database_name = 'ACCT'` で絞り込み。失敗通知の Alert も同条件に変更。
+
+## 構成図
+```mermaid
+flowchart LR
+  src["データ源<br>会計システムの仕訳"] --> ing["取り込み<br>ADF / Informatica / Snowpipe"]
+  ing --> lake["レイク<br>ADLS Gen2"]
+  lake --> raw["★ Snowflake raw<br>ステージ・COPY"]
+  raw --> stg["★ dbt staging<br>整える"]
+  stg --> marts["★ dbt marts<br>試算表"]
+  marts --> use["活用<br>BI・AI"]
+  orch["オーケストレーション：★ タスク（ロード → dbt build）/ Airflow・ADF"] -.-> ing
+  orch -.-> stg
+  gov["ガバナンス：★ ロール・行アクセスポリシー・テスト・リネージ"] -.-> raw
+  gov -.-> marts
+```
+★ は実際に構築した範囲
+
+### 以前の AWS 構成との対応
+| 役割 | 以前（AWS） | 今回 |
+|---|---|---|
+| ファイル置き場 | S3 | ADLS Gen2（今回は Snowflake の内部ステージで代用） |
+| 取り込み | Firehose / Glue | ADF・Informatica / COPY INTO・Snowpipe |
+| 変換 | Glue ジョブ | dbt（Snowflake の中で実行） |
+| DWH | Redshift | Snowflake |
+| スケジュール | EventBridge など | Snowflake のタスク / Airflow・ADF |
+| 以前困ったこと | ◯◯（例：夜間バッチが長く、朝に間に合わない日があった） | ◯◯（例：ウェアハウスを処理ごとに分け、増分で作る） |
