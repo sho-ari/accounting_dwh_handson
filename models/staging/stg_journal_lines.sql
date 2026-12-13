@@ -1,4 +1,3 @@
--- models/staging/stg_journal_lines.sql
 select
     office_id,
     client_id,
